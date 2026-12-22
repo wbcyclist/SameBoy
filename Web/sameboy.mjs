@@ -77,6 +77,10 @@ export default async function createSameBoy({ settings = {}, ...options } = {}) 
         get fps() { return wasm._sb_fps(); },
         get width() { return wasm._sb_width(); },
         get height() { return wasm._sb_height(); },
+        setBootLogo(mask) {
+            if (mask.length !== 128 * 24) throw new RangeError('Expected a 128 by 24 alpha mask');
+            wasm.HEAPU8.set(mask, wasm._sb_boot_logo());
+        },
         setSameBoySettings(values) {
             const next = { ...config, ...values };
             for (const [key, options] of Object.entries(choices)) {

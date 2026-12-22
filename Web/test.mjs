@@ -63,6 +63,41 @@ test('emulates frames, input, rewind, battery and snapshot recovery', async () =
     next.quitGame();
 });
 
+test('uses the host logo only during boot and keeps the chime and game input', async () => {
+    const core = await createSameBoy();
+    const path = '/games/logo.gb';
+    const logo = new Uint8Array(128 * 24);
+    for (let y = 0; y < 24; y++) logo.fill(255, y * 128, y * 128 + 4);
+    core.setBootLogo(logo);
+    for (const [model, frame, y] of [
+        ['DMG', 45, 72], ['CGB-E', 93, 60], ['AGB', 93, 60], ['SGB2', 104, 72],
+    ]) {
+        const rom = cartridge(model === 'CGB-E' || model === 'AGB' ? 0xc0 : 0);
+        core.FS.writeFile(path, rom);
+        core.setSameBoySettings({ model, border: true });
+        assert.ok(core.loadGame(path));
+        let sound = false;
+        for (let i = 1; i <= 220; i++) {
+            const { pixels, audio } = core.runFrame();
+            if (audio.some(sample => Math.abs(sample) > 1000)) sound = true;
+            if (i !== frame && i !== 220) continue;
+            const offset = core.width === 256 ? 40 * 256 + 48 : 0;
+            const pixel = x => (offset + y * core.width + x) * 4;
+            const left = pixels.slice(pixel(17), pixel(17) + 3);
+            const right = pixels.slice(pixel(22), pixel(22) + 3);
+            if (i === frame) assert.notDeepEqual(left, right, model);
+            else assert.deepEqual(left, right, model);
+        }
+        assert.ok(sound, model);
+        assert.deepEqual(core.FS.readFile(path), rom);
+        core.buttonPress('a');
+        core.runFrame();
+        core.buttonUnpress('a');
+        assert.deepEqual([...core.getSave().slice(0, 2)], [0, 0x42], model);
+        core.quitGame();
+    }
+});
+
 test('selects the hardware and border before rendering', async () => {
     const core = await createSameBoy();
     const rom = '/games/game.gb';
@@ -155,6 +190,7 @@ test('runs a cartridge tone at normal speed and during fast-forward', async () =
 
 test('rejects invalid settings and wrong battery sizes before playing', async () => {
     const core = await createSameBoy();
+    assert.throws(() => core.setBootLogo(new Uint8Array(128)), RangeError);
     assert.throws(() => core.setSameBoySettings({ model: 'invalid' }), RangeError);
     assert.throws(() => core.setSameBoySettings({ interference: 2 }), RangeError);
     assert.throws(() => core.setFastForwardMultiplier(0), RangeError);

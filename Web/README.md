@@ -16,6 +16,11 @@ type for both .mjs files and application/wasm for the binary. Keep the license
 files with the distribution. The module embeds the project's replacement boot
 ROMs. It includes no game images.
 
+To replace the boot artwork, call `core.setBootLogo(mask)` before loading the
+cartridge. Supply a row-major 128 × 24 alpha mask with one byte per pixel.
+The web adapter uses the boot animation's timing and colors. It changes only
+the output pixels and leaves the cartridge, video memory and audio intact.
+
 ## Player contract
 
 Each instance owns a console and an in-memory file system. The host provides

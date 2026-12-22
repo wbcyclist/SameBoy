@@ -11,6 +11,62 @@ static uint32_t pixels[256 * 224];
 static GB_sample_t samples[8192];
 static unsigned sample_count;
 static double rumble;
+static uint8_t boot_logo[24][128];
+static bool has_boot_logo;
+
+EMSCRIPTEN_KEEPALIVE uint8_t *sb_boot_logo(void)
+{
+    has_boot_logo = true;
+    return boot_logo[0];
+}
+
+// Replace only the displayed pixels. Some games depend on the logo tiles in VRAM.
+static void draw_boot_logo(void)
+{
+    if (gb.sgb ? gb.sgb->intro_animation >= GB_SGB_INTRO_ANIMATION_LENGTH : gb.boot_rom_finished) return;
+    unsigned width = GB_get_screen_width(&gb);
+    uint32_t *screen = pixels;
+    uint32_t ink[128], paper;
+    int top;
+    if (gb.sgb) {
+        int frame = gb.sgb->intro_animation;
+        if (width == 256) screen += 40 * width + 48;
+        // The SGB draws its own intro in the inner display, even after the CPU starts.
+        paper = GB_convert_rgb15(&gb, 0, false);
+        for (unsigned y = 0; y < 144; y++) {
+            for (unsigned x = 0; x < 160; x++) screen[y * width + x] = paper;
+        }
+        int remaining = GB_SGB_INTRO_ANIMATION_LENGTH - frame;
+        unsigned red = remaining < 32 ? remaining * 25 / 32 : 25;
+        uint32_t color = GB_convert_rgb15(&gb, red, false);
+        for (int x = 0; x < 128; x++) ink[x] = frame > 12 + x / 2 ? color : paper;
+        top = 60;
+    }
+    else {
+        if (!(gb.io_registers[GB_IO_LCDC] & GB_LCDC_ENABLE)) return;
+        paper = gb.background_palettes_rgb[0];
+        if (GB_is_cgb(&gb)) {
+            // The color boot ROM sweeps a palette across the 16 columns at (2, 6).
+            const uint8_t *attributes = gb.vram + 0x3800 + 6 * 32 + 2;
+            for (unsigned x = 0; x < 128; x++) {
+                ink[x] = gb.background_palettes_rgb[(attributes[x / 8] & 7) * 4 + 3];
+            }
+            top = 48;
+        }
+        else {
+            // Follow the monochrome boot ROM's scroll and palette changes.
+            top = 60 - (int8_t)gb.io_registers[GB_IO_SCY];
+            uint32_t color = gb.background_palettes_rgb[(gb.io_registers[GB_IO_BGP] >> 2) & 3];
+            for (unsigned x = 0; x < 128; x++) ink[x] = color;
+        }
+    }
+    for (int y = 0; y < 24; y++) {
+        if (top + y < 0 || top + y >= 144) continue;
+        for (unsigned x = 0; x < 128; x++) {
+            screen[(top + y) * width + 16 + x] = boot_logo[y][x] >= 128 ? ink[x] : paper;
+        }
+    }
+}
 
 static uint32_t rgb(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
 {
@@ -156,6 +212,7 @@ EMSCRIPTEN_KEEPALIVE unsigned sb_frame(unsigned keys, bool rewind)
     }
     GB_set_key_mask(&gb, keys);
     GB_run_frame(&gb);
+    if (has_boot_logo) draw_boot_logo();
 #ifdef SB_WITH_SONIC
     if (tempo) {
         if (!sonicWriteShortToStream(tempo, (short *)samples, sample_count)) return 0;
