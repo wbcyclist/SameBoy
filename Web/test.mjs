@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import createSameBoy from '../build/web/sameboy.mjs';
 
-// An original MBC1 cartridge. Record cold boots and the A button in SRAM.
-function cartridge(color = 0) {
+// Record cold boots and the A button in SRAM.
+function cartridge(color = 0, mapper = 3) {
     const bytes = new Uint8Array(32768);
     bytes.set([0xc3, 0x50, 0x01], 0x100);
     bytes[0x143] = color;
-    bytes[0x147] = 3;
+    bytes[0x147] = mapper;
     bytes[0x149] = 2;
     for (let i = 0x134; i < 0x14d; i++) bytes[0x14d] -= bytes[i] + 1;
     bytes.set([
@@ -83,6 +83,41 @@ test('selects the hardware and border before rendering', async () => {
     }
     core.FS.writeFile(rom, new Uint8Array(60));
     assert.equal(core.loadGame(rom), false);
+});
+
+test('reports rumble availability when the mode changes during play', async () => {
+    const core = await createSameBoy();
+    const path = '/games/test.gb';
+    core.FS.writeFile(path, cartridge());
+    assert.ok(core.loadGame(path));
+    assert.equal(core.gbaPeripherals.rumble, false);
+    core.setSameBoySettings({ rumble: 'Always' });
+    assert.equal(core.gbaPeripherals.rumble, true);
+    core.setSameBoySettings({ rumble: 'Cartridge' });
+    assert.equal(core.gbaPeripherals.rumble, false);
+    core.quitGame();
+});
+
+test('disables and restores a running cartridge motor without a reset', async () => {
+    const core = await createSameBoy();
+    const rom = cartridge(0, 0x1e);
+    // Turn on the MBC5 motor and loop.
+    rom.set([0x3e, 8, 0xea, 0, 0x40, 0x18, 0xfe], 0x150);
+    core.FS.writeFile('/games/motor.gb', rom);
+    let strength;
+    core.onRumble = value => strength = value;
+    assert.ok(core.loadGame('/games/motor.gb'));
+    for (let i = 0; i < 220; i++) core.runFrame();
+    assert.equal(strength, 1);
+    core.setSameBoySettings({ rumble: 'Off' });
+    core.runFrame();
+    assert.equal(strength, 0);
+    assert.equal(core.gbaPeripherals.rumble, false);
+    core.setSameBoySettings({ rumble: 'Cartridge' });
+    core.runFrame();
+    assert.equal(strength, 1);
+    assert.equal(core.gbaPeripherals.rumble, true);
+    core.quitGame();
 });
 
 test('runs a cartridge tone at normal speed and during fast-forward', async () => {

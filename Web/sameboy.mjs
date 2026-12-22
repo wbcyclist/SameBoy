@@ -86,8 +86,9 @@ export default async function createSameBoy({ settings = {}, ...options } = {}) 
                   next.interference >= 0 && next.interference <= 1)) {
                 throw new RangeError('Invalid temperature or interference');
             }
+            const changed = Object.keys(values).some(key => key !== 'model' && next[key] !== config[key]);
             config = next;
-            if (loaded) configure();
+            if (loaded && changed) configure();
         },
         loadGame(path, savePath) {
             if (loaded) core.quitGame();
@@ -111,9 +112,12 @@ export default async function createSameBoy({ settings = {}, ...options } = {}) 
                     return false;
                 }
             }
+            const cartridgeRumble = [0x1c, 0x1d, 0x1e, 0x22].includes(rom[0x147]);
             core.gbaPeripherals = {
                 solar: false, gyro: false, tilt: !!wasm._sb_tilt(),
-                rumble: config.rumble === 'Always' || [0x1c, 0x1d, 0x1e, 0x22].includes(rom[0x147]),
+                get rumble() {
+                    return config.rumble === 'Always' || (config.rumble === 'Cartridge' && cartridgeRumble);
+                },
             };
             configure();
             rate();

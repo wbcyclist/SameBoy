@@ -47,9 +47,11 @@ Call quitGame when the instance is no longer in use.
   /states/game.ssN with loadState(N). The file stem follows the cartridge.
   A snapshot restores the original hardware model and cartridge RAM.
 - Exported choices and defaults describe setSameBoySettings. The model applies
-  at the next load. Auto chooses CGB-E for color-capable ROMs and DMG otherwise.
-  Color-only ROMs require color hardware. SGB models can render a 256 × 224
-  border. The high-level SGB implementation does not emulate SNES sound commands.
+  at the next load. All other settings take effect immediately. The next frame
+  shows changes to the display. Auto chooses CGB-E for color-capable ROMs
+  and DMG otherwise. Color-only ROMs require color hardware. SGB models can
+  render a 256 × 224 border. The high-level SGB implementation does not
+  emulate SNES sound commands.
 - Options include the monochrome palette, color correction, light temperature
   (-1 to 1), high-pass filter, interference (0 to 1), clock mode, rumble mode
   and button bounce. A host can add its own renderer with WEB_EXTRAS and
